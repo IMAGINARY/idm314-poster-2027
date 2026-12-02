@@ -25,11 +25,26 @@ The source lives in `src/`, a Node ES-module package (`package.json` is in `src/
 |---|---|
 | `src/lib/grid.js` | Where the pips are. Row and column pip counts, the blank area, and the coordinate system. Pure layout logic with no units. |
 | `src/lib/trees.js` | The link matrix (which pips are connected) and graph queries such as `findGraphs`. |
+| `src/lib/random.js` | Seeded PRNG (mulberry32) and helpers, so runs are reproducible. |
+| `src/lib/forest.js` | The GA genome: a `Uint8Array` with one slot per possible link (`EDGES`), plus random initialisation, mutations, crossover, `toLinkMatrix` and `validate`. |
+| `src/lib/fitness.js` | `evaluate(forest)`: the cost (lower is better) and stats. Holds the goal constants (target tree size, degree-3 ratio, tolerances). |
+| `src/lib/evolution.js` | The genetic algorithm loop (`evolve`): population, tournament selection, elitism, and the run limits. |
 | `src/lib/poster.js` | Page size, margins, pip and stroke sizes and colours, pt layout, and `renderSvg(links)`. |
 | `src/lib/palette.js` | IDM colours (sRGB hex values converted from CMYK) and the list of colours too similar to place side by side. |
-| `src/index.js` | Entry point. It currently runs a smoke test that draws every maximal NW–SE diagonal and writes `out/poster.svg`. |
+| `src/index.js` | Entry point. Runs the GA and writes a run folder, plus `out/poster.svg`. |
 
-Each file only uses the ones above it in the table, and none refers back up the chain. Keep it that way: no SVG or unit concerns in `grid.js` or `trees.js`.
+Each file only uses the ones above it in the table, and none refers back up the chain. Keep it that way: no SVG or unit concerns in `grid.js`, `trees.js` or the GA files.
+
+### The genetic algorithm
+
+- **Hard rules hold by construction.** Every operator in `forest.js` keeps the forest acyclic with degree ≤ 3, so fitness never checks for cycles or degree-4 pips.
+- **Soft rules are scored.** Isolated pips pay a large fixed cost (`ISOLATED_WEIGHT`). Each tree pays `((size − TARGET_TREE_SIZE) / SIZE_SD)²` plus `((d3 − size·DEGREE3_RATIO) / DEGREE3_SD)²`, where d3 is its number of degree-3 pips.
+- **Mutations** are blind random edits; selection does the guiding.
+  - *Move branch*: cut a link and reattach one part elsewhere.
+  - *Merge*: link two trees.
+  - *Split*: remove a link.
+- **Crossover** keeps whole trees from parent A on one side of a random-angle line (30–70% of A's trees) and fills the rest from parent B. Seam fragments are then attached to neighbours.
+- **Initial forests** grow from a random number of seed pips, so the target size has to be discovered, not given.
 
 ### Key concepts
 
@@ -47,7 +62,16 @@ Each file only uses the ones above it in the table, and none refers back up the 
 
 ```sh
 node src/index.js      # or: cd src && npm start
+node src/index.js --seed 123 --generations 500 --seconds 30
 ```
+
+- Each run writes `out/<local timestamp>/` (e.g. `2026-12-02T18-45-03`, with `-2` added if a folder already exists). It contains:
+  - `gen-NNNNN.svg` for generations 0, 1, 10, 100, 1000, …
+  - `final.svg`
+  - `log.csv`, with one line of stats per generation
+  - `run.json`, with the seed, all constants and the final validation
+- The final result is also copied to `out/poster.svg`.
+- The same seed and generation count give the same result. The time limit (`MAX_SECONDS`) only decides where a run stops.
 
 There's no test suite yet. To check the output visually, run `rsvg-convert -w 700 -b '#ccc' out/poster.svg -o preview.png`.
 
