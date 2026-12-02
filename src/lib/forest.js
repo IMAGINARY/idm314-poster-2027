@@ -36,6 +36,11 @@ export const PIP_COUNT = rows.length;
 export const PIP_ROW = Int32Array.from(rows);
 export const PIP_COL = Int32Array.from(cols);
 
+/** @returns {number} Index of pip (row, col), or -1 if there is no pip there. */
+export function pipIndex(row, col) {
+  return indexByKey.get(row * COLUMNS + col) ?? -1;
+}
+
 const edgeA = [];
 const edgeB = [];
 const edgeDir = [];
@@ -337,6 +342,26 @@ export function crossover(a, b, rng, minFragment) {
 // ---------------------------------------------------------------------------
 // Conversion and validation
 // ---------------------------------------------------------------------------
+
+/** @returns {string} The forest as a string of EDGE_COUNT '0'/'1' characters, for run.json. */
+export function serializeForest(forest) {
+  return Array.from(forest).join('');
+}
+
+/**
+ * Inverse of serializeForest. Throws if the string does not fit the current
+ * grid (e.g. it was saved before the grid configuration changed).
+ *
+ * @returns {Uint8Array}
+ */
+export function parseForest(text) {
+  if (typeof text !== 'string' || text.length !== EDGE_COUNT || /[^01]/.test(text)) {
+    throw new Error(`A saved forest must be ${EDGE_COUNT} characters of 0 and 1 `
+      + `(got ${typeof text === 'string' ? `${text.length} characters` : typeof text}); `
+      + 'was it saved with a different grid?');
+  }
+  return Uint8Array.from(text, (ch) => (ch === '1' ? 1 : 0));
+}
 
 /** @returns {Uint8Array[]} The forest as a link matrix (see trees.js). */
 export function toLinkMatrix(forest) {

@@ -4,8 +4,14 @@ Possible next steps that have come up but aren't decided. Pick from here when yo
 
 ## Colour
 
-- Assign each tree a colour from `src/lib/palette.js`, so that neighbouring trees don't get colours that are too similar.
-  - This is a graph-colouring problem on the tree adjacency graph. It could be a separate fitness term, or a second small search run after the layout is fixed.
+- **Near-touching trees.** Only trees joined by an unlinked edge count as touching. Trees that face each other across a grid cell are left to the softer spread term. Check whether similar colours there bother the eye.
+- **Colour search quality.** Different seeds end in different local optima (cost about 57–66 on one layout), and bigger populations or longer runs help only a little. Options:
+  - a spatial crossover (half-plane, as in forest crossover)
+  - a final steepest-descent pass over all recolours and swaps
+  - simulated annealing
+  
+  Worth it only if the results look worse than picking the best of a few `--layout` seeds.
+- **Spread weighting.** Closeness is a mean over pip pairs, so two small same-coloured trees count as much as two big ones. Weighting by size may suit the eye better.
 
 ## Aesthetics (new fitness terms)
 
@@ -26,6 +32,5 @@ Possible next steps that have come up but aren't decided. Pick from here when yo
 
 ## Tooling
 
-- Add a coloured debug preview (one colour per tree) to the run output. Black-only renders make individual trees hard to tell apart.
 - Plot `log.csv` (best and mean cost per generation) to compare runs.
 - Add a small test suite, starting with `validate()` on random forests and after each operator.

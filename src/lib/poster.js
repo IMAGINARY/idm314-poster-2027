@@ -1,6 +1,6 @@
 /**
  * The base poster image as SVG: pips (white dots) on every grid intersection
- * over trees (thick black strokes) along the diagonal grid lines, laid out on
+ * over trees (thick strokes) along the diagonal grid lines, laid out on
  * an A3 page for further manual work in Illustrator. All lengths are in pt.
  */
 
@@ -64,12 +64,15 @@ const num = (n) => String(Math.round(n * 1000) / 1000);
  * Renders the poster as an SVG document. The viewBox is in pt. SVG has no
  * layers, so the "trees" and "pips" layers are top-level groups, trees first
  * (bottom). Each connected component of links is its own group inside
- * "trees", carrying its stroke color.
+ * "trees", carrying its stroke color. A named color is added to the group id
+ * (e.g. "tree-12-green"), so it shows in Illustrator's Layers panel.
  *
  * @param {Uint8Array[]|number[][]} links Link matrix (see trees.js).
+ * @param {(row: number, col: number) => {id: string|null, hex: string}} [treeColor]
+ *   Color of the tree containing pip (row, col). Defaults to TREE_COLOR, unnamed.
  * @returns {string}
  */
-export function renderSvg(links) {
+export function renderSvg(links, treeColor = () => ({ id: null, hex: TREE_COLOR })) {
   const trees = findGraphs(links).filter((g) => g.segments.length > 0);
 
   const treeGroups = trees.map((tree, index) => {
@@ -78,7 +81,9 @@ export function renderSvg(links) {
       const b = pipPosition(r2, c2);
       return `      <line x1="${num(a.x)}" y1="${num(a.y)}" x2="${num(b.x)}" y2="${num(b.y)}"/>`;
     });
-    return [`    <g id="tree-${index + 1}" stroke="${TREE_COLOR}">`, ...lines, '    </g>'].join('\n');
+    const { id, hex } = treeColor(...tree.pips[0]);
+    const groupId = `tree-${index + 1}${id ? `-${id}` : ''}`;
+    return [`    <g id="${groupId}" stroke="${hex}">`, ...lines, '    </g>'].join('\n');
   });
 
   const circles = [];
