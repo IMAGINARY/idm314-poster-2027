@@ -32,5 +32,5 @@ Possible next steps that have come up but aren't decided. Pick from here when yo
 
 ## Tooling
 
-- Plot `log.csv` (best and mean cost per generation) to compare runs.
+- Plot `log-s1-gen.csv` (best and mean cost per generation) to compare runs.
 - Add a small test suite, starting with `validate()` on random forests and after each operator.

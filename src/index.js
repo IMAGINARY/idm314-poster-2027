@@ -2,13 +2,15 @@
  * Evolves a poster layout with the genetic algorithm, colours its trees with a
  * second, smaller search, and writes a run folder:
  *
- *   out/<timestamp>/gen-NNNNN.svg   best layout at generations 0, 1, 2, 5, 10, 25, 50,
- *                                   75, 100, 250, … and the last one (uncoloured)
- *   out/<timestamp>/color-NNNNN.svg best colouring at the same generations of its search
- *   out/<timestamp>/final.svg       the coloured result (also copied to out/poster.svg)
- *   out/<timestamp>/log.csv         one line of layout stats per generation
- *   out/<timestamp>/color-log.csv   one line of colouring stats per generation
- *   out/<timestamp>/run.json        seed, configuration, the layout and the colouring
+ *   out/<timestamp>/s1-gen-NNNNN.svg   best layout at generations 0, 1, 2, 5, 10, 25,
+ *                                      50, 75, 100, 250, … and the last one (uncoloured)
+ *   out/<timestamp>/s2-color-NNNNN.svg best colouring at the same generations of its search
+ *   out/<timestamp>/final.svg          the coloured result (also copied to out/poster.svg)
+ *   out/<timestamp>/log-s1-gen.csv     one line of layout stats per generation
+ *   out/<timestamp>/log-s2-color.csv   one line of colouring stats per generation
+ *   out/<timestamp>/run.json           seed, configuration, the layout and the colouring
+ *
+ * The "s1"/"s2" (step) prefixes keep the files in run order when sorted by name.
  *
  * With --layout, the layout is read from an earlier run folder's run.json
  * instead of evolved, and only the colouring runs. The colouring uses its own
@@ -145,7 +147,7 @@ if (savedForest !== null) {
         s.isolated, s.minSize, fmt(s.meanSize, 2), s.maxSize, fmt(s.sizeSd, 2),
         fmt(s.degree3Ratio, 4)].join(','));
       if (isSnapshotGeneration(generation)) {
-        pendingWrites.push(writeFile(new URL(snapshotName('gen', generation), runDir),
+        pendingWrites.push(writeFile(new URL(snapshotName('s1-gen', generation), runDir),
           renderSvg(toLinkMatrix(best.forest))));
       }
       if (generation % 100 === 0) {
@@ -159,10 +161,10 @@ if (savedForest !== null) {
   const validation = validate(best.forest);
   console.log(`done: gen ${generation}, ${fmt(elapsedMs / 1000)}s  ${describe(best)}`);
   console.log(`validation: ${JSON.stringify(validation)}`);
-  pendingWrites.push(writeFile(new URL('log.csv', runDir), `${log.join('\n')}\n`));
+  pendingWrites.push(writeFile(new URL('log-s1-gen.csv', runDir), `${log.join('\n')}\n`));
   // The time limit stops runs at arbitrary generations: always keep the last one.
   if (!isSnapshotGeneration(generation)) {
-    pendingWrites.push(writeFile(new URL(snapshotName('gen', generation), runDir),
+    pendingWrites.push(writeFile(new URL(snapshotName('s1-gen', generation), runDir),
       renderSvg(toLinkMatrix(best.forest))));
   }
 
@@ -192,7 +194,7 @@ const { best: colored } = coloring.evolveColoring({
     colorLog.push([generation, fmt(best.cost, 3), fmt(meanCost, 3), s.conflicts,
       fmt(s.balance, 3), fmt(s.spread, 3)].join(','));
     if (isSnapshotGeneration(generation)) {
-      pendingWrites.push(writeFile(new URL(snapshotName('color', generation), runDir),
+      pendingWrites.push(writeFile(new URL(snapshotName('s2-color', generation), runDir),
         renderSvg(links, coloring.colorLookup(prep, best.colors))));
     }
   },
@@ -215,7 +217,7 @@ if (colored.stats.conflicts > 0) {
 const finalFile = new URL('final.svg', runDir);
 await Promise.all(pendingWrites);
 await writeFile(finalFile, renderSvg(links, coloring.colorLookup(prep, colored.colors)));
-await writeFile(new URL('color-log.csv', runDir), `${colorLog.join('\n')}\n`);
+await writeFile(new URL('log-s2-color.csv', runDir), `${colorLog.join('\n')}\n`);
 await writeFile(new URL('run.json', runDir), `${JSON.stringify({
   seed,
   ...layoutRecord,

@@ -82,15 +82,16 @@ node src/index.js --layout out/2026-12-02T18-45-03 --seed 7   # recolour a saved
 ```
 
 - Each run writes `out/<local timestamp>/` (e.g. `2026-12-02T18-45-03`, with `-2` added if a folder already exists). It contains:
-  - `gen-NNNNN.svg` for generations 0, 1, 2, 5, 10, 25, 50, 75, 100, 250, …, plus the last generation, uncoloured (black)
-  - `color-NNNNN.svg` for the same generations of the colour search, coloured. The last (10000) matches `final.svg`.
+  - `s1-gen-NNNNN.svg` for generations 0, 1, 2, 5, 10, 25, 50, 75, 100, 250, …, plus the last generation, uncoloured (black)
+  - `s2-color-NNNNN.svg` for the same generations of the colour search, coloured. The last (10000) matches `final.svg`.
   - `final.svg`, coloured
-  - `log.csv`, with one line of layout stats per generation
-  - `color-log.csv`, with one line of colouring stats per colour generation
+  - `log-s1-gen.csv`, with one line of layout stats per generation
+  - `log-s2-color.csv`, with one line of colouring stats per colour generation
+  - The `s1`/`s2` (step) prefixes keep files in run order when sorted by name.
   - `run.json`, with the seed, all constants, the final validation, the colouring, and the layout itself (`layout.forest`)
 - The final result is also copied to `out/poster.svg`.
 - The same seed and generation count give the same result. The time limit (`MAX_SECONDS`) only decides where a run stops.
-- `--layout <run folder>` skips the layout GA. It reads `layout.forest` from that folder's `run.json` and only colours it, into a new run folder with `color-*.svg` but no `gen-*.svg` or `log.csv`.
+- `--layout <run folder>` skips the layout GA. It reads `layout.forest` from that folder's `run.json` and only colours it, into a new run folder with `s2-color-*.svg` but no `s1-gen-*.svg` or `log-s1-gen.csv`.
   - The colouring uses its own random stream from the seed, so the original seed reproduces the original colours, as long as the coloring constants are unchanged.
   - Runs from before colouring existed saved no layout and can't be recoloured.
 
