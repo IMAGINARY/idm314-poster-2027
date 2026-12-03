@@ -2,7 +2,9 @@
  * Evolves a poster layout with the genetic algorithm, colours its trees with a
  * second, smaller search, and writes a run folder:
  *
- *   out/<timestamp>/gen-NNNNN.svg   best layout at generations 0, 10, 100, … (uncoloured)
+ *   out/<timestamp>/gen-NNNNN.svg   best layout at generations 0, 1, 2, 5, 10, 25, 50,
+ *                                   75, 100, 250, … and the last one (uncoloured)
+ *   out/<timestamp>/color-NNNNN.svg best colouring at the same generations of its search
  *   out/<timestamp>/final.svg       the coloured result (also copied to out/poster.svg)
  *   out/<timestamp>/log.csv         one line of layout stats per generation
  *   out/<timestamp>/color-log.csv   one line of colouring stats per generation
@@ -52,8 +54,14 @@ function timestamp(date = new Date()) {
     + `T${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
 }
 
-/** Snapshots at generation 0 and every power of ten. */
-const isSnapshotGeneration = (g) => g === 0 || /^10*$/.test(String(g));
+/**
+ * Snapshot generations: 0, 1, 2, 5, then 1, 2.5, 5 and 7.5 × each power of ten
+ * (10, 25, 50, 75, 100, 250, …), dense early on, where most of the change happens.
+ */
+function isSnapshotGeneration(g) {
+  if (g < 10) return [0, 1, 2, 5].includes(g);
+  return ['1', '25', '5', '75'].includes(String(g).replace(/0+$/, ''));
+}
 
 /** Exported upper-case constants of a module, for the run record. */
 const constantsOf = (module) => Object.fromEntries(
@@ -107,7 +115,7 @@ const outDir = new URL('../out/', import.meta.url);
 const runDir = await createRunDir(outDir, timestamp());
 console.log(`seed ${seed}, writing to ${fileURLToPath(runDir)}`);
 
-const svgName = (g) => `gen-${String(g).padStart(5, '0')}.svg`;
+const snapshotName = (prefix, g) => `${prefix}-${String(g).padStart(5, '0')}.svg`;
 const pendingWrites = [];
 
 // ---------------------------------------------------------------------------
@@ -137,7 +145,7 @@ if (savedForest !== null) {
         s.isolated, s.minSize, fmt(s.meanSize, 2), s.maxSize, fmt(s.sizeSd, 2),
         fmt(s.degree3Ratio, 4)].join(','));
       if (isSnapshotGeneration(generation)) {
-        pendingWrites.push(writeFile(new URL(svgName(generation), runDir),
+        pendingWrites.push(writeFile(new URL(snapshotName('gen', generation), runDir),
           renderSvg(toLinkMatrix(best.forest))));
       }
       if (generation % 100 === 0) {
@@ -152,6 +160,11 @@ if (savedForest !== null) {
   console.log(`done: gen ${generation}, ${fmt(elapsedMs / 1000)}s  ${describe(best)}`);
   console.log(`validation: ${JSON.stringify(validation)}`);
   pendingWrites.push(writeFile(new URL('log.csv', runDir), `${log.join('\n')}\n`));
+  // The time limit stops runs at arbitrary generations: always keep the last one.
+  if (!isSnapshotGeneration(generation)) {
+    pendingWrites.push(writeFile(new URL(snapshotName('gen', generation), runDir),
+      renderSvg(toLinkMatrix(best.forest))));
+  }
 
   forest = best.forest;
   layoutRecord = {
@@ -167,6 +180,7 @@ if (savedForest !== null) {
 // Colouring
 // ---------------------------------------------------------------------------
 
+const links = toLinkMatrix(forest);
 const prep = coloring.prepareColoring(forest);
 const colorLog = ['generation,best_cost,mean_cost,conflicts,balance,spread'];
 const colorStart = performance.now();
@@ -177,6 +191,10 @@ const { best: colored } = coloring.evolveColoring({
     const s = best.stats;
     colorLog.push([generation, fmt(best.cost, 3), fmt(meanCost, 3), s.conflicts,
       fmt(s.balance, 3), fmt(s.spread, 3)].join(','));
+    if (isSnapshotGeneration(generation)) {
+      pendingWrites.push(writeFile(new URL(snapshotName('color', generation), runDir),
+        renderSvg(links, coloring.colorLookup(prep, best.colors))));
+    }
   },
 });
 const colorSummary = coloring.describeColoring(colored);
@@ -196,8 +214,7 @@ if (colored.stats.conflicts > 0) {
 
 const finalFile = new URL('final.svg', runDir);
 await Promise.all(pendingWrites);
-await writeFile(finalFile, renderSvg(toLinkMatrix(forest),
-  coloring.colorLookup(prep, colored.colors)));
+await writeFile(finalFile, renderSvg(links, coloring.colorLookup(prep, colored.colors)));
 await writeFile(new URL('color-log.csv', runDir), `${colorLog.join('\n')}\n`);
 await writeFile(new URL('run.json', runDir), `${JSON.stringify({
   seed,
