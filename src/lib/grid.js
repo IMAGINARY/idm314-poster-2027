@@ -32,11 +32,12 @@ export const EVEN_COLUMN_PIPS = 27;
 
 /**
  * Blank rectangle (for text) with no pips: rows BLANK_FIRST_ROW through
- * BLANK_LAST_ROW (0-based, inclusive; rows 20–33 counting from 1), spanning
- * the full width except BLANK_SIDE_COLUMNS columns on each side.
+ * BLANK_LAST_ROW (0-based, inclusive; rows 22–32 counting from 1, leaving 21
+ * rows above and below), spanning the full width except BLANK_SIDE_COLUMNS
+ * columns on each side.
  */
-export const BLANK_FIRST_ROW = 19;
-export const BLANK_LAST_ROW = 32;
+export const BLANK_FIRST_ROW = 21;
+export const BLANK_LAST_ROW = 31;
 export const BLANK_SIDE_COLUMNS = 6;
 
 // ---------------------------------------------------------------------------
