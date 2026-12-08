@@ -75,7 +75,7 @@ const describe = ({ cost, stats: s }) => `cost ${fmt(cost)} | ${s.trees} trees, 
   + `size ${s.minSize}–${s.maxSize} (mean ${fmt(s.meanSize)}, sd ${fmt(s.sizeSd)}), `
   + `deg-3 ratio ${fmt(s.degree3Ratio, 3)}, isolated ${s.isolated}`;
 const describeColors = ({ cost, stats: s }) => `cost ${fmt(cost)} | conflicts ${s.conflicts}, `
-  + `balance ${fmt(s.balance)}, spread ${fmt(s.spread)}`;
+  + `balance ${fmt(s.balance)}, spread ${fmt(s.spread)}, centering ${fmt(s.centering)}`;
 
 /** Creates a new run folder, adding -2, -3, … if runs start in the same second. */
 async function createRunDir(parent, name) {
@@ -184,7 +184,7 @@ if (savedForest !== null) {
 
 const links = toLinkMatrix(forest);
 const prep = coloring.prepareColoring(forest);
-const colorLog = ['generation,best_cost,mean_cost,conflicts,balance,spread'];
+const colorLog = ['generation,best_cost,mean_cost,conflicts,balance,spread,centering'];
 const colorStart = performance.now();
 const { best: colored } = coloring.evolveColoring({
   prep,
@@ -192,7 +192,7 @@ const { best: colored } = coloring.evolveColoring({
   onGeneration({ generation, best, meanCost }) {
     const s = best.stats;
     colorLog.push([generation, fmt(best.cost, 3), fmt(meanCost, 3), s.conflicts,
-      fmt(s.balance, 3), fmt(s.spread, 3)].join(','));
+      fmt(s.balance, 3), fmt(s.spread, 3), fmt(s.centering, 3)].join(','));
     if (isSnapshotGeneration(generation)) {
       pendingWrites.push(writeFile(new URL(snapshotName('s2-color', generation), runDir),
         renderSvg(links, coloring.colorLookup(prep, best.colors))));

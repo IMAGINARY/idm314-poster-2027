@@ -8,7 +8,10 @@
  *    touch when an unlinked edge joins them. Large fixed cost per pair.
  *  - Every colour should cover about the same ink area (number of pips).
  *  - Identical and similar colours should be spread over the page: each pair
- *    of such trees pays in proportion to how close their pips are.
+ *    of such trees pays in proportion to how close their pips are, on
+ *    average and at their nearest point.
+ *  - Each colour should be spread over the whole page, not gathered in one
+ *    part of it: its area-weighted centroid is pulled toward the page's.
  *
  * The layout is fixed, so everything geometric is computed once by
  * prepareColoring(); evaluating a colouring is then cheap.
@@ -36,9 +39,23 @@ export const AREA_SD = 12;
  */
 export const SPREAD_RADIUS = 12;
 
+/**
+ * The mean above dilutes two trees that nearly touch, so closeness also adds
+ * NEAR_WEIGHT · exp(−(gap / NEAR_RADIUS)²), where gap is the distance between
+ * the two trees' nearest pips.
+ */
+export const NEAR_RADIUS = 8;
+export const NEAR_WEIGHT = 1;
+
 /** Cost per unit of closeness between trees of identical / similar colours. */
 export const SAME_SPREAD_WEIGHT = 10;
 export const SIMILAR_SPREAD_WEIGHT = 4;
+
+/**
+ * Tolerance, in lattice units, for the distance between each colour's
+ * area-weighted centroid and the page's. Each colour pays (distance / CENTER_SD)².
+ */
+export const CENTER_SD = 4;
 
 /** Search: individuals per generation, elite copied unchanged, tournament size. */
 export const POPULATION = 50;
@@ -52,8 +69,8 @@ export const MAX_EXTRA_MUTATIONS = 0;
 export const RECOLOR_WEIGHT = 0.5;
 export const SWAP_WEIGHT = 0.5;
 
-/** Length of the search. It is fast, so there is no time limit. */
-export const GENERATIONS = 10000;
+/** Length of the search: a few seconds, so there is no time limit. */
+export const GENERATIONS = 50000;
 
 // ---------------------------------------------------------------------------
 // Precomputation
@@ -78,8 +95,11 @@ for (let a = 0; a < COLOR_COUNT; a += 1) {
  *
  * @returns {{treeCount: number, treeOfPip: Int32Array, areas: Int32Array,
  *   totalArea: number, contactA: Int32Array, contactB: Int32Array,
- *   closeness: Float64Array}} contactA/B list each touching pair once;
- *   closeness is treeCount × treeCount.
+ *   closeness: Float64Array, centroidRow: Float64Array,
+ *   centroidCol: Float64Array, pageRow: number, pageCol: number}}
+ *   contactA/B list each touching pair once; closeness is
+ *   treeCount × treeCount; centroidRow/Col hold each tree's pip centroid and
+ *   pageRow/Col the centroid of all coloured pips.
  */
 export function prepareColoring(forest) {
   const { count, treeOf, sizes } = components(forest);
@@ -104,6 +124,23 @@ export function prepareColoring(forest) {
   }
   const totalArea = areas.reduce((sum, a) => sum + a, 0);
 
+  const centroidRow = new Float64Array(treeCount);
+  const centroidCol = new Float64Array(treeCount);
+  let pageRow = 0;
+  let pageCol = 0;
+  for (let t = 0; t < treeCount; t += 1) {
+    for (const p of pipsOf[t]) {
+      centroidRow[t] += PIP_ROW[p];
+      centroidCol[t] += PIP_COL[p];
+    }
+    pageRow += centroidRow[t];
+    pageCol += centroidCol[t];
+    centroidRow[t] /= areas[t];
+    centroidCol[t] /= areas[t];
+  }
+  pageRow /= totalArea;
+  pageCol /= totalArea;
+
   const touching = new Set();
   for (let e = 0; e < EDGE_COUNT; e += 1) {
     const i = treeOfPip[EDGE_A[e]];
@@ -118,22 +155,27 @@ export function prepareColoring(forest) {
 
   const closeness = new Float64Array(treeCount * treeCount);
   const r2 = SPREAD_RADIUS ** 2;
+  const near2 = NEAR_RADIUS ** 2;
   for (let i = 0; i < treeCount; i += 1) {
     for (let j = i + 1; j < treeCount; j += 1) {
       let sum = 0;
+      let gap2 = Infinity;
       for (const p of pipsOf[i]) {
         for (const q of pipsOf[j]) {
-          sum += Math.exp(-((PIP_ROW[p] - PIP_ROW[q]) ** 2 + (PIP_COL[p] - PIP_COL[q]) ** 2) / r2);
+          const d2 = (PIP_ROW[p] - PIP_ROW[q]) ** 2 + (PIP_COL[p] - PIP_COL[q]) ** 2;
+          sum += Math.exp(-d2 / r2);
+          if (d2 < gap2) gap2 = d2;
         }
       }
-      const mean = sum / (areas[i] * areas[j]);
-      closeness[i * treeCount + j] = mean;
-      closeness[j * treeCount + i] = mean;
+      const value = sum / (areas[i] * areas[j]) + NEAR_WEIGHT * Math.exp(-gap2 / near2);
+      closeness[i * treeCount + j] = value;
+      closeness[j * treeCount + i] = value;
     }
   }
 
   return {
     treeCount, treeOfPip, areas, totalArea, contactA, contactB, closeness,
+    centroidRow, centroidCol, pageRow, pageCol,
   };
 }
 
@@ -145,11 +187,13 @@ export function prepareColoring(forest) {
  * @param {ReturnType<typeof prepareColoring>} prep
  * @param {Uint8Array} colors Palette index (into COLOR_IDS) per tree.
  * @returns {{cost: number, stats: {conflicts: number, balance: number,
- *   spread: number, areaByColor: Int32Array, treesByColor: Int32Array}}}
+ *   spread: number, centering: number, areaByColor: Int32Array,
+ *   treesByColor: Int32Array}}}
  */
 export function evaluateColoring(prep, colors) {
   const {
     treeCount, areas, totalArea, contactA, contactB, closeness,
+    centroidRow, centroidCol, pageRow, pageCol,
   } = prep;
 
   let conflicts = 0;
@@ -159,13 +203,25 @@ export function evaluateColoring(prep, colors) {
 
   const areaByColor = new Int32Array(COLOR_COUNT);
   const treesByColor = new Int32Array(COLOR_COUNT);
+  const rowSum = new Float64Array(COLOR_COUNT);
+  const colSum = new Float64Array(COLOR_COUNT);
   for (let t = 0; t < treeCount; t += 1) {
-    areaByColor[colors[t]] += areas[t];
-    treesByColor[colors[t]] += 1;
+    const c = colors[t];
+    areaByColor[c] += areas[t];
+    treesByColor[c] += 1;
+    rowSum[c] += centroidRow[t] * areas[t];
+    colSum[c] += centroidCol[t] * areas[t];
   }
   const share = totalArea / COLOR_COUNT;
   let balance = 0;
-  for (let c = 0; c < COLOR_COUNT; c += 1) balance += ((areaByColor[c] - share) / AREA_SD) ** 2;
+  let centering = 0;
+  for (let c = 0; c < COLOR_COUNT; c += 1) {
+    balance += ((areaByColor[c] - share) / AREA_SD) ** 2;
+    if (areaByColor[c] > 0) {
+      centering += ((rowSum[c] / areaByColor[c] - pageRow) ** 2
+        + (colSum[c] / areaByColor[c] - pageCol) ** 2) / CENTER_SD ** 2;
+    }
+  }
 
   let spread = 0;
   for (let i = 0; i < treeCount; i += 1) {
@@ -180,9 +236,9 @@ export function evaluateColoring(prep, colors) {
   }
 
   return {
-    cost: CONFLICT_WEIGHT * conflicts + balance + spread,
+    cost: CONFLICT_WEIGHT * conflicts + balance + spread + centering,
     stats: {
-      conflicts, balance, spread, areaByColor, treesByColor,
+      conflicts, balance, spread, centering, areaByColor, treesByColor,
     },
   };
 }
@@ -279,6 +335,7 @@ export function describeColoring({ colors, cost, stats }) {
     conflicts: stats.conflicts,
     balance: stats.balance,
     spread: stats.spread,
+    centering: stats.centering,
     byColor: Object.fromEntries(COLOR_IDS.map((id, c) => [id, {
       trees: stats.treesByColor[c], area: stats.areaByColor[c],
     }])),

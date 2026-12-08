@@ -54,11 +54,13 @@ A second, smaller evolutionary search runs after the layout is fixed. It is not 
 - **Genome:** one palette index per tree (trees of ≥ 2 pips).
 - **Precomputed once per layout:**
   - *Contacts*: two trees touch when an unlinked edge joins them.
-  - *Closeness* of every tree pair: the mean over their pip pairs of `exp(−(d/SPREAD_RADIUS)²)`, with d in lattice units.
+  - *Closeness* of every tree pair: the mean over their pip pairs of `exp(−(d/SPREAD_RADIUS)²)`, plus `NEAR_WEIGHT · exp(−(gap/NEAR_RADIUS)²)`. Here d is in lattice units and gap is the distance between the two trees' nearest pips. The mean alone barely notices two trees that nearly touch.
+  - *Centroid* of each tree's pips, and of all coloured pips (the page centroid).
 - **Cost:**
   - `CONFLICT_WEIGHT` for each touching pair with similar colours. `areSimilar` includes identical colours.
   - Plus Σ over colours of `((area − total/9) / AREA_SD)²`, where area is in pips.
   - Plus closeness × `SAME_SPREAD_WEIGHT` or `SIMILAR_SPREAD_WEIGHT` for each pair of trees with identical or similar colours.
+  - Plus Σ over colours of `(distance from the colour's area-weighted centroid to the page centroid / CENTER_SD)²`. Without this, nothing stops a colour from gathering in one half of the page, because the closeness terms are local.
 - **Search:** tournament selection and elitism, with one mutation per child: *recolour* one tree, or *swap* two trees' colours. There's no crossover. The landscape has many local optima of similar quality, so different seeds give different but comparably good colourings. Use `--layout` to try several.
 
 ### Key concepts
@@ -83,7 +85,7 @@ node src/index.js --layout out/2026-12-02T18-45-03 --seed 7   # recolour a saved
 
 - Each run writes `out/<local timestamp>/` (e.g. `2026-12-02T18-45-03`, with `-2` added if a folder already exists). It contains:
   - `s1-gen-NNNNN.svg` for generations 0, 1, 2, 5, 10, 25, 50, 75, 100, 250, …, plus the last generation, uncoloured (black)
-  - `s2-color-NNNNN.svg` for the same generations of the colour search, coloured. The last (10000) matches `final.svg`.
+  - `s2-color-NNNNN.svg` for the same generations of the colour search, coloured. The last (50000) matches `final.svg`.
   - `final.svg`, coloured
   - `log-s1-gen.csv`, with one line of layout stats per generation
   - `log-s2-color.csv`, with one line of colouring stats per colour generation
