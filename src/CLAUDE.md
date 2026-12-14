@@ -4,7 +4,7 @@ Generates the base artwork for the 2027 International Day of Mathematics (IDM, 1
 
 ## Purpose and final result
 
-- The output is a single **A3 portrait SVG**, written to `out/poster.svg` (gitignored).
+- The output is a single **A3 portrait SVG**, written to `../out/poster.svg` (gitignored).
 - That SVG is only the base layer. It gets **finished by hand in Adobe Illustrator**: someone adds the logo and text, then converts the file to CMYK. That work is outside this project, but decisions here should keep the SVG easy to use in Illustrator:
   - Units are pt, with 1 SVG unit = 1 pt.
   - There are no dependencies and the SVG is written as plain text.
@@ -14,25 +14,25 @@ Generates the base artwork for the 2027 International Day of Mathematics (IDM, 1
   - **Pips**: small white dots, one on every grid intersection.
   - **Trees**: thick strokes running along the diagonal grid lines between pips. Each tree is a tree graph: connected, with no loops.
   - Pips sit on top of the strokes, centred on each stroke's round end caps and joints, which gives an "erector set" look.
-- Each tree gets a colour from the IDM palette (`src/lib/palette.js`). Touching trees never get colours that are too similar, each colour covers about the same area, and equal or similar colours are spread over the page. The SVG group of each tree is named after its colour (e.g. `tree-12-green`), so it shows in Illustrator's Layers panel.
+- Each tree gets a colour from the IDM palette (`lib/palette.js`). Touching trees never get colours that are too similar, each colour covers about the same area, and equal or similar colours are spread over the page. The SVG group of each tree is named after its colour (e.g. `tree-12-green`), so it shows in Illustrator's Layers panel.
 - A blank rectangle in the middle holds no pips or trees. Text goes there later in Illustrator. The bottom margin is deliberately large for the same reason.
 
 ## Layout of the code
 
-The source lives in `src/`, a Node ES-module package (`package.json` is in `src/`, not the repo root).
+The source lives in this folder (`src/`), a Node ES-module package (`package.json` is here, not in the repo root). Paths in this file are relative to `src/`.
 
 | File | Role |
 |---|---|
-| `src/lib/grid.js` | Where the pips are. Row and column pip counts, the blank area, and the coordinate system. Pure layout logic with no units. |
-| `src/lib/trees.js` | The link matrix (which pips are connected) and graph queries such as `findGraphs`. |
-| `src/lib/random.js` | Seeded PRNG (mulberry32) and helpers, so runs are reproducible. |
-| `src/lib/palette.js` | IDM colours (sRGB hex values converted from CMYK) and the list of colours too similar to place side by side. |
-| `src/lib/forest.js` | The GA genome: a `Uint8Array` with one slot per possible link (`EDGES`), plus random initialisation, mutations, crossover, `toLinkMatrix`, `validate`, and `serializeForest`/`parseForest` for run.json. |
-| `src/lib/fitness.js` | `evaluate(forest)`: the cost (lower is better) and stats. Holds the goal constants (target tree size, degree-3 ratio, tolerances). |
-| `src/lib/evolution.js` | The genetic algorithm loop (`evolve`): population, tournament selection, elitism, and the run limits. |
-| `src/lib/coloring.js` | The colour search for a finished layout: precomputed geometry (`prepareColoring`), cost (`evaluateColoring`), search loop (`evolveColoring`) and `colorLookup` for rendering. |
-| `src/lib/poster.js` | Page size, margins, pip and stroke sizes and colours, pt layout, and `renderSvg(links, treeColor)`. Takes colours through a callback, so it doesn't import palette or coloring. |
-| `src/index.js` | Entry point. Runs the GA, colours the result, and writes a run folder, plus `out/poster.svg`. |
+| `lib/grid.js` | Where the pips are. Row and column pip counts, the blank area, and the coordinate system. Pure layout logic with no units. |
+| `lib/trees.js` | The link matrix (which pips are connected) and graph queries such as `findGraphs`. |
+| `lib/random.js` | Seeded PRNG (mulberry32) and helpers, so runs are reproducible. |
+| `lib/palette.js` | IDM colours (sRGB hex values converted from CMYK) and the list of colours too similar to place side by side. |
+| `lib/forest.js` | The GA genome: a `Uint8Array` with one slot per possible link (`EDGES`), plus random initialisation, mutations, crossover, `toLinkMatrix`, `validate`, and `serializeForest`/`parseForest` for run.json. |
+| `lib/fitness.js` | `evaluate(forest)`: the cost (lower is better) and stats. Holds the goal constants (target tree size, degree-3 ratio, tolerances). |
+| `lib/evolution.js` | The genetic algorithm loop (`evolve`): population, tournament selection, elitism, and the run limits. |
+| `lib/coloring.js` | The colour search for a finished layout: precomputed geometry (`prepareColoring`), cost (`evaluateColoring`), search loop (`evolveColoring`) and `colorLookup` for rendering. |
+| `lib/poster.js` | Page size, margins, pip and stroke sizes and colours, pt layout, and `renderSvg(links, treeColor)`. Takes colours through a callback, so it doesn't import palette or coloring. |
+| `index.js` | Entry point. Runs the GA, colours the result, and writes a run folder, plus `../out/poster.svg`. |
 
 Each file only uses the ones above it in the table, and none refers back up the chain. Keep it that way: no SVG or unit concerns in `grid.js`, `trees.js` or the GA files.
 
@@ -78,12 +78,12 @@ A second, smaller evolutionary search runs after the layout is fixed. It is not 
 ## Running
 
 ```sh
-node src/index.js      # or: cd src && npm start
-node src/index.js --seed 123 --generations 500 --seconds 30
-node src/index.js --layout out/2026-12-02T18-45-03 --seed 7   # recolour a saved layout
+node index.js      # or: npm start
+node index.js --seed 123 --generations 500 --seconds 30
+node index.js --layout ../out/2026-12-02T18-45-03 --seed 7   # recolour a saved layout
 ```
 
-- Each run writes `out/<local timestamp>/` (e.g. `2026-12-02T18-45-03`, with `-2` added if a folder already exists). It contains:
+- Each run writes `../out/<local timestamp>/` (e.g. `2026-12-02T18-45-03`, with `-2` added if a folder already exists). It contains:
   - `s1-gen-NNNNN.svg` for generations 0, 1, 2, 5, 10, 25, 50, 75, 100, 250, …, plus the last generation, uncoloured (black)
   - `s2-color-NNNNN.svg` for the same generations of the colour search, coloured. The last (50000) matches `final.svg`.
   - `final.svg`, coloured
@@ -91,13 +91,13 @@ node src/index.js --layout out/2026-12-02T18-45-03 --seed 7   # recolour a saved
   - `log-s2-color.csv`, with one line of colouring stats per colour generation
   - The `s1`/`s2` (step) prefixes keep files in run order when sorted by name.
   - `run.json`, with the seed, all constants, the final validation, the colouring, and the layout itself (`layout.forest`)
-- The final result is also copied to `out/poster.svg`.
+- The final result is also copied to `../out/poster.svg`.
 - The same seed and generation count give the same result. The time limit (`MAX_SECONDS`) only decides where a run stops.
 - `--layout <run folder>` skips the layout GA. It reads `layout.forest` from that folder's `run.json` and only colours it, into a new run folder with `s2-color-*.svg` but no `s1-gen-*.svg` or `log-s1-gen.csv`.
   - The colouring uses its own random stream from the seed, so the original seed reproduces the original colours, as long as the coloring constants are unchanged.
   - Runs from before colouring existed saved no layout and can't be recoloured.
 
-There's no test suite yet. To check the output visually, run `rsvg-convert -w 700 -b '#ccc' out/poster.svg -o preview.png`.
+There's no test suite yet. To check the output visually, run `rsvg-convert -w 700 -b '#ccc' ../out/poster.svg -o preview.png`.
 
 ## Conventions
 
